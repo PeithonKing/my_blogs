@@ -41,7 +41,7 @@ export default defineConfig({
 		remarkPlugins: [remarkReadingTime]
 	},
 	integrations: [tailwind(), sitemap(), mdx()],
-	output: 'static'
+	output: 'static',
 	prefetch: {
 		prefetchAll: true,
 		defaultStrategy: 'viewport'
