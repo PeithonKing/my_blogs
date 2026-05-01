@@ -6,7 +6,7 @@ description: "I knew I have to add a non-linearity in between two layers of a ne
 author: "Aritra Mukhopadyay"
 excerpt: "My understanding of activation functions and visualizing how they work."
 image:
-  src: /my_blogs/images/activation_cover.png
+  src: /images/activation_cover.png
   alt: "Cover Image"
 tags: ["machine-learning", "theory", "philosophy", "activation-functions"]
 show: false
