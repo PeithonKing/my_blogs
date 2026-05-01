@@ -33,6 +33,7 @@ const options = {
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://blogs.peithonking.com',
+	// base: '/',
 	markdown: {
 		syntaxHighlight: false,
 		// Disable syntax built-in syntax hightlighting from astro
