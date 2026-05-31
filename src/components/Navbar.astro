@@ -74,3 +74,19 @@ import Section from './Section.astro';
 
 
 <script src="/dark-mode.js" is:inline></script>
+
+<script is:inline>
+  function setupDarkModeTracking() {
+    var sw = document.getElementById('light-switch');
+    if (!sw) return;
+    sw.removeEventListener('change', sw.__phDarkHandler);
+    sw.__phDarkHandler = function() {
+      var newMode = sw.checked ? 'dark' : 'light';
+      window.posthog?.capture('dark_mode_toggled', { new_mode: newMode });
+    };
+    sw.addEventListener('change', sw.__phDarkHandler);
+  }
+
+  document.addEventListener('DOMContentLoaded', setupDarkModeTracking);
+  document.addEventListener('astro:page-load', setupDarkModeTracking);
+</script>

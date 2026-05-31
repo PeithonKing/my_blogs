@@ -32,6 +32,8 @@ const { frontmatter } = Astro.props;
 </Base>
 
 <script>
+	let postReadFired = false;
+
 	function updateProgress() {
 		const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
 		const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
@@ -40,9 +42,17 @@ const { frontmatter } = Astro.props;
 		if (progressBar) {
 			progressBar.style.width = scrolled + '%';
 		}
+		if (!postReadFired && scrolled >= 80) {
+			postReadFired = true;
+			window.posthog?.capture('post_read_completed', {
+				post_title: document.title,
+				post_url: window.location.pathname
+			});
+		}
 	}
 
 	document.addEventListener('astro:page-load', () => {
+		postReadFired = false;
 		window.addEventListener('scroll', updateProgress);
 	});
 

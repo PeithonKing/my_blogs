@@ -78,3 +78,25 @@ const site = Astro.site;
 	updateGreeting();
 	document.addEventListener('astro:after-swap', updateGreeting);
 </script>
+
+<script is:inline>
+  function setupSocialTracking() {
+    var socialLinks = document.querySelectorAll('[data-social-name]');
+    socialLinks.forEach(function(link) {
+      link.removeEventListener('click', link.__phSocialHandler);
+      link.__phSocialHandler = function() {
+        var name = link.dataset.socialName;
+        var href = link.getAttribute('href');
+        if (name === 'RSS feed') {
+          window.posthog?.capture('rss_feed_clicked');
+        } else {
+          window.posthog?.capture('social_link_clicked', { platform: name, url: href });
+        }
+      };
+      link.addEventListener('click', link.__phSocialHandler);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', setupSocialTracking);
+  document.addEventListener('astro:page-load', setupSocialTracking);
+</script>

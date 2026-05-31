@@ -33,3 +33,18 @@ import Section from './Section.astro';
 		</div>
 	</footer>
 </Section>
+
+<script is:inline>
+  function setupFooterTracking() {
+    var emailLink = document.querySelector('a[href^="mailto:"]');
+    if (!emailLink) return;
+    emailLink.removeEventListener('click', emailLink.__phEmailHandler);
+    emailLink.__phEmailHandler = function() {
+      window.posthog?.capture('email_clicked');
+    };
+    emailLink.addEventListener('click', emailLink.__phEmailHandler);
+  }
+
+  document.addEventListener('DOMContentLoaded', setupFooterTracking);
+  document.addEventListener('astro:page-load', setupFooterTracking);
+</script>

@@ -8,7 +8,7 @@ interface Props {
 const { post } = Astro.props;
 ---
 
-<a href={post.url}>
+<a href={post.url} data-post-title={post.frontmatter.title} data-post-url={post.url} data-post-tags={JSON.stringify(post.frontmatter.tags || [])} class="post-card-link">
 	<div
 		transition:name={`card-${post.url}`}
 		class="h-full rounded-2xl bg-stone-200/50 from-orange-900 via-amber-700 to-white p-[1px] text-sm shadow-[inset_0_0_0_1px_rgba(255,255,255,0.4)] hover:bg-gradient-to-r dark:bg-gray-900"
@@ -49,3 +49,22 @@ const { post } = Astro.props;
 		</div>
 	</div>
 </a>
+
+<script is:inline>
+  function setupCardLinks() {
+    document.querySelectorAll('.post-card-link').forEach(function(link) {
+      link.removeEventListener('click', link.__phHandler);
+      link.__phHandler = function() {
+        window.posthog?.capture('post_card_clicked', {
+          post_title: link.dataset.postTitle,
+          post_url: link.dataset.postUrl,
+          post_tags: JSON.parse(link.dataset.postTags || '[]')
+        });
+      };
+      link.addEventListener('click', link.__phHandler);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', setupCardLinks);
+  document.addEventListener('astro:page-load', setupCardLinks);
+</script>

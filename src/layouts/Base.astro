@@ -3,6 +3,7 @@ import Footer from '@/components/Footer.astro';
 import Navbar from '@/components/Navbar.astro';
 import { AppConfig } from '@/utils/AppConfig';
 import { ClientRouter } from 'astro:transitions';
+import PostHog from '@/components/posthog.astro';
 
 export interface Props {
 	head: {
@@ -97,6 +98,7 @@ const {
 			)
 		}
 		<ClientRouter />
+		<PostHog />
 	</head>
 	<body
 		class="flex min-h-screen flex-col bg-stone-100 font-mono text-gray-950 dark:bg-stone-900 dark:text-white"

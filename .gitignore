@@ -23,3 +23,7 @@ public/images/trial
 
 
 public/images/two_twigs
+
+# PostHog artifacts
+posthog-setup-report.md
+.posthog-events.json

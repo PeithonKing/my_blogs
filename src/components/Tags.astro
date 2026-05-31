@@ -15,7 +15,22 @@ const { tags, withHref } = Astro.props;
 					#{tag}
 				</span>
 			);
-			return withHref ? <a href={`/tags/${tag}`}>{element}</a> : element;
+			return withHref ? <a href={`/tags/${tag}`} data-tag={tag} class="tag-link">{element}</a> : element;
 		})
 	}
 </div>
+
+<script is:inline>
+  function setupTagTracking() {
+    document.querySelectorAll('.tag-link').forEach(function(link) {
+      link.removeEventListener('click', link.__phTagHandler);
+      link.__phTagHandler = function() {
+        window.posthog?.capture('tag_clicked', { tag: link.dataset.tag });
+      };
+      link.addEventListener('click', link.__phTagHandler);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', setupTagTracking);
+  document.addEventListener('astro:page-load', setupTagTracking);
+</script>
