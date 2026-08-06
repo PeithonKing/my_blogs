@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/post.astro
 title: "Finding Cows"
-pubDate: 2026-06-21
+pubDate: 2026-08-06
 description: "A childhood lesson about using multiplication to find lost cows becomes a lifelong metaphor for uncovering hidden truths in life."
 author: "Aritra Mukhopadyay"
 excerpt: "At four years old, I learned multiplication tables for a single, magical reason: my grandfather told me they could help find lost cows. Decades later, navigating physics, programming, and machine learning, I finally understood what he meant."
@@ -39,7 +39,12 @@ Well, you want to know what you can do if you study these tables right!
 
 But he refused. First learn the tables, and then I will show you.
 
-![Grandfather (far left) taking award from the President](/images/finding_cows/1.jpg)
+<figure style="text-align: center;">
+  <img src="/images/finding_cows/1.jpg" alt="Grandfather (far right) receiving award from the then President of India (Ramaswamy Venkataraman) for least accidents in his mine in 10 year tenure" />
+  <figcaption style="font-size: 0.9em; color: gray; margin-top: 8px;">
+    Grandfather (far right) receiving award from the then President of India (Ramaswamy Venkataraman) for least accidents in his mine in 10 year tenure
+  </figcaption>
+</figure>
 
 ---
 
