@@ -9,7 +9,7 @@ const { description } = AppConfig;
 const { frontmatter } = Astro.props;
 ---
 
-<Base head={{ title: frontmatter.title, description, needLatex: frontmatter.needLatex || false }}>
+<Base head={{ title: frontmatter.title, description: frontmatter.description || description, needLatex: frontmatter.needLatex || false, image: frontmatter.image?.src }}>
 	<div
 		id="progress-bar"
 		class="fixed bottom-0 left-0 z-50 h-[4px] w-0 bg-orange-600 transition-all duration-75 ease-out"

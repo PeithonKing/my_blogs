@@ -10,11 +10,12 @@ export interface Props {
 		title: string;
 		description: string;
 		needLatex?: boolean;
+		image?: string;
 	};
 }
 
 const {
-	head: { title, description, needLatex = false }
+	head: { title, description, needLatex = false, image }
 } = Astro.props as Props;
 ---
 
@@ -25,6 +26,17 @@ const {
 		<title>{title}</title>
 		<meta name="description" content={description} />
 		<meta name="author" content={AppConfig.author} />
+
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={Astro.url} />
+		{image && <meta property="og:image" content={new URL(image, Astro.site)} />}
+		
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
+		{image && <meta name="twitter:image" content={new URL(image, Astro.site)} />}
 		<!-- 
 		<link rel="sitemap" href="/sitemap-index.xml" />
 		<link rel="alternate" type="application/rss+xml" href="/rss.xml" /> -->
