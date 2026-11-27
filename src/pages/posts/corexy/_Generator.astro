@@ -62,7 +62,11 @@ const base = '/corexy';
 		<a class="cg-btn" href={`${base}/corexy_stls.zip`} download>Download the default STLs (zip)</a>
 		<a class="cg-btn" href={`${base}/corexy.scad`} download>corexy.scad</a>
 	</div>
-	<div class="cg-status mt-3 hidden text-sm"></div>
+	<div class="cg-progress mt-3 hidden">
+		<div class="cg-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div class="cg-fill"></div></div>
+		<ol class="cg-steps mt-3 gap-x-6 text-sm sm:columns-2"></ol>
+	</div>
+	<div class="cg-status mt-3 hidden text-sm" aria-live="polite"></div>
 	<a class="cg-dl cg-btn cg-primary mt-3 hidden" href="#" download="corexy_stls_custom.zip">Download your STLs (zip)</a>
 </div>
 
@@ -91,6 +95,78 @@ const base = '/corexy';
 		opacity: 0.5;
 		cursor: wait;
 	}
+	/* .cg-btn sets a display of its own, which would otherwise beat "hidden" */
+	.cg-btn.hidden {
+		display: none;
+	}
+	.cg-bar {
+		height: 0.5rem;
+		overflow: hidden;
+		border-radius: 1rem;
+		background: rgb(156 163 175 / 0.3);
+	}
+	.cg-fill {
+		height: 100%;
+		width: 0;
+		background: #f97316;
+		transition: width 0.4s linear;
+	}
+</style>
+
+{/* the step list is built by the script, so these rules can't be scoped */}
+<style is:global>
+	.corexy-gen .cg-step {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.1rem 0;
+		break-inside: avoid;
+	}
+	.corexy-gen .cg-step[data-state='wait'] {
+		opacity: 0.5;
+	}
+	.corexy-gen .cg-icon {
+		display: inline-flex;
+		width: 1rem;
+		height: 1rem;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		border-radius: 50%;
+		border: 2px solid rgb(156 163 175 / 0.6);
+		font-size: 0.7rem;
+		font-weight: bold;
+	}
+	.corexy-gen .cg-step[data-state='run'] .cg-icon {
+		border-color: #f97316 transparent #f97316 #f97316;
+		animation: cg-spin 0.8s linear infinite;
+	}
+	.corexy-gen .cg-step[data-state='done'] .cg-icon {
+		border-color: #2f9e44;
+		background: #2f9e44;
+		color: white;
+	}
+	.corexy-gen .cg-step[data-state='done'] .cg-icon::after {
+		content: '✓';
+	}
+	.corexy-gen .cg-step[data-state='fail'] .cg-icon {
+		border-color: #e03131;
+		background: #e03131;
+		color: white;
+	}
+	.corexy-gen .cg-step[data-state='fail'] .cg-icon::after {
+		content: '✕';
+	}
+	.corexy-gen .cg-time {
+		margin-left: auto;
+		font-variant-numeric: tabular-nums;
+		opacity: 0.7;
+	}
+	@keyframes cg-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
 </style>
 
 <script>
@@ -103,6 +179,13 @@ const base = '/corexy';
 		['rail', 2], ['beam', 1], ['head_blank', 1], ['pulley', 8]
 	];
 	let busy = false;
+
+	// what the reader sees for each part, and roughly how heavy it is (relative render time)
+	const PARTS: Record<string, [string, number]> = {
+		base: ['Base', 14], knob: ['Knobs', 9.4], slider_l: ['Left slider', 6.4], slider_r: ['Right slider', 6.2],
+		carriage: ['Carriage', 3.2], rail: ['Rails', 0.4], beam: ['Beam', 0.3], head_blank: ['Blank head', 0.2], pulley: ['Pulleys', 0.2]
+	};
+	type State = 'wait' | 'run' | 'done' | 'fail';
 
 	function init() {
 		const root = document.querySelector<HTMLElement>('.corexy-gen');
@@ -146,15 +229,76 @@ const base = '/corexy';
 			go.disabled = true;
 			dl.classList.add('hidden');
 			status.classList.remove('hidden');
-			status.textContent = 'Loading OpenSCAD (about 11 MB, once)...';
 			const t0 = performance.now();
+			const secs = (from: number) => `${Math.round((performance.now() - from) / 1000)} s`;
 			const settings = values();
 			const track = (outcome: 'ok' | 'refused' | 'error', extra: Record<string, unknown> = {}) =>
 				window.posthog?.capture('corexy_stls_generated', {
 					...settings, ...extra, status: outcome, duration_s: Math.round((performance.now() - t0) / 100) / 10
 				});
+
+			// ---- the checklist: engine download, one line per part, zipping
+			const list = $('.cg-steps');
+			const fill = $('.cg-fill');
+			const steps: Record<string, { el: HTMLElement; state: State; start: number; weight: number }> = {};
+			list.innerHTML = '';
+			for (const [key, label, weight] of [
+				['engine', 'Get the OpenSCAD engine', 4],
+				...JOBS.map(([p]) => [p, PARTS[p]![0], PARTS[p]![1]]),
+				['zip', 'Pack the zip', 1]
+			] as [string, string, number][]) {
+				const el = document.createElement('li');
+				el.className = 'cg-step';
+				el.dataset.state = 'wait';
+				el.innerHTML = `<span class="cg-icon"></span><span>${label}</span><span class="cg-time"></span>`;
+				list.append(el);
+				steps[key] = { el, state: 'wait', start: 0, weight };
+			}
+			$('.cg-progress').classList.remove('hidden');
+			const set = (key: string, state: State, note?: string) => {
+				const st = steps[key]!;
+				if (state === 'run') st.start = performance.now();
+				st.state = st.el.dataset.state = state;
+				const time = st.el.querySelector('.cg-time')!;
+				if (note !== undefined) time.textContent = note;
+				else if (state === 'done' || state === 'fail') time.textContent = secs(st.start);
+			};
+			let slow = 3; // browsers are about this much slower than the timings above; then: how this computer compares with the expected times, learnt as parts finish
+			let headline = 'Starting';
+			const show = () => {
+				let got = 0, all = 0;
+				for (const [key, st] of Object.entries(steps)) {
+					all += st.weight;
+					if (st.state === 'done') got += st.weight;
+					if (st.state === 'run') {
+						const t = (performance.now() - st.start) / 1000;
+						got += st.weight * Math.min(0.9, t / (st.weight * slow * 1.5)); // creeps, never claims "done"
+						if (key !== 'engine') st.el.querySelector('.cg-time')!.textContent = secs(st.start);
+					}
+				}
+				const pct = Math.round((100 * got) / all);
+				fill.style.width = `${pct}%`;
+				fill.parentElement!.setAttribute('aria-valuenow', String(pct));
+				const long = performance.now() - t0 > 75_000 ? 'slower than usual, but still working' : 'usually about a minute';
+				status.textContent = `${headline} · ${secs(t0)} elapsed · ${long}`;
+			};
+			const tick = setInterval(show, 500);
 			try {
+				set('engine', 'run');
+				headline = 'Getting the engine';
+				show();
 				const scad = await (await fetch(`${BASE}/corexy.scad`)).text();
+				// download the engine here, to show how far it is; the workers then take it from the cache
+				const reader = (await fetch(`${BASE}/openscad_wasm.js`)).body!.getReader();
+				let bytes = 0;
+				for (;;) {
+					const chunk = await reader.read();
+					if (chunk.done) break;
+					bytes += chunk.value.length;
+					steps.engine!.el.querySelector('.cg-time')!.textContent = `${(bytes / 1e6).toFixed(1)} MB`;
+				}
+				set('engine', 'done', `${(bytes / 1e6).toFixed(1)} MB`);
+
 				const defs = values();
 				const queue = [...JOBS];
 				const total = queue.length;
@@ -163,36 +307,38 @@ const base = '/corexy';
 				const nWorkers = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
 				let done = 0;
 				const workers = Array.from({ length: nWorkers }, () => new Worker(`${BASE}/worker.js`, { type: 'module' }));
-				const rendering = new Set<string>();
-				const show = () => {
-					status.textContent = `Rendering with ${nWorkers} workers: ${done} of ${total} parts done` +
-						(rendering.size ? ` (now: ${[...rendering].join(', ')})` : '') +
-						` - ${Math.round((performance.now() - t0) / 1000)} s`;
-				};
-				const tick = setInterval(show, 500);
+				headline = `Rendering parts: 0 of ${total} done`;
 				await Promise.all(workers.map((w) => new Promise<void>((resolve) => {
 					const next = () => {
 						const job = queue.shift();
 						if (!job) { w.terminate(); resolve(); return; }
-						rendering.add(job[0]);
-						show();
-						w.onmessage = (e) => {
-							rendering.delete(job[0]);
-							done++;
-							if (e.data.bytes) results[job[0]] = e.data.bytes;
-							else failures.push(`${job[0]}: ${(e.data.problems || []).join(' ') || 'no output'}`);
+						const part = job[0];
+						set(part, 'run');
+						const finish = (ok: boolean) => {
+							set(part, ok ? 'done' : 'fail');
+							if (ok && steps[part]!.weight > 3)
+								slow = (performance.now() - steps[part]!.start) / 1000 / steps[part]!.weight;
+							headline = `Rendering parts: ${++done} of ${total} done`;
+							show();
 							next();
 						};
-						w.onerror = (e) => { failures.push(`${job[0]}: ${e.message}`); rendering.delete(job[0]); done++; next(); };
-						w.postMessage({ id: job[0], scad, part: job[0], defs });
+						w.onmessage = (e) => {
+							if (e.data.bytes) results[part] = e.data.bytes;
+							else failures.push(`${part}: ${(e.data.problems || []).join(' ') || 'no output'}`);
+							finish(!!e.data.bytes);
+						};
+						w.onerror = (e) => { failures.push(`${part}: ${e.message}`); finish(false); };
+						w.postMessage({ id: part, scad, part, defs });
 					};
 					next();
 				})));
-				clearInterval(tick);
 				if (failures.length) {
+					clearInterval(tick);
 					status.textContent = 'OpenSCAD refused these values: ' + failures[0];
 					track('refused', { workers: nWorkers, message: failures[0]!.slice(0, 300) });
 				} else {
+					set('zip', 'run');
+					headline = 'Packing the zip';
 					const zip = new JSZip();
 					const dir = zip.folder('corexy_stls')!;
 					for (const [part, n] of JOBS) {
@@ -201,14 +347,20 @@ const base = '/corexy';
 					}
 					dir.file('settings.txt', Object.entries(defs).map(([k, v]) => `${k} = ${v}`).join('\n') + '\n');
 					const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+					clearInterval(tick);
+					set('zip', 'done');
+					fill.style.width = '100%';
+					fill.parentElement!.setAttribute('aria-valuenow', '100');
 					if (dl.dataset.url) URL.revokeObjectURL(dl.dataset.url);
 					dl.dataset.url = dl.href = URL.createObjectURL(blob);
 					dl.classList.remove('hidden');
 					track('ok', { workers: nWorkers });
 					made = settings;
-					status.textContent = `Done in ${Math.round((performance.now() - t0) / 1000)} s: ${JOBS.reduce((a, j) => a + j[1], 0)} STL files, ${(blob.size / 1e6).toFixed(1)} MB zipped.`;
+					status.textContent = `Done in ${secs(t0)}: ${JOBS.reduce((a, j) => a + j[1], 0)} STL files, ${(blob.size / 1e6).toFixed(1)} MB zipped.`;
 				}
 			} catch (err) {
+				clearInterval(tick);
+				for (const [key, st] of Object.entries(steps)) if (st.state === 'run') set(key, 'fail');
 				status.textContent = 'Something went wrong: ' + (err as Error).message;
 				track('error', { message: (err as Error).message.slice(0, 300) });
 			}
