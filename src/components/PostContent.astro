@@ -4,78 +4,157 @@ import Section from './Section.astro';
 
 <Section>
 	<div
-		class="content prose mt-8 max-w-none text-base leading-8 text-black dark:prose-invert prose-code:rounded-lg prose-code:bg-stone-800 prose-code:p-1 prose-code:text-orange-600 prose-img:rounded-lg prose-img:shadow-xl dark:text-white prose-img:dark:shadow-stone-800"
+		class="content prose mt-8 max-w-none text-base leading-8 text-black dark:prose-invert prose-img:rounded-lg prose-img:shadow-xl dark:text-white prose-img:dark:shadow-stone-800"
 	>
 		<slot />
 	</div>
 </Section>
 
+<script>
+	// header with the language and a copy button on every code block
+	function decorateCode() {
+		document.querySelectorAll<HTMLPreElement>('.content pre.astro-code').forEach((pre) => {
+			if (pre.parentElement?.classList.contains('code-block')) return;
+			const lang = pre.dataset.language ?? '';
+			const names: Record<string, string> = { plaintext: 'text', console: 'terminal', shellsession: 'terminal', ts: 'TypeScript', js: 'JavaScript', openscad: 'OpenSCAD', bash: 'bash', python: 'Python', cpp: 'C++' };
+			const box = document.createElement('div');
+			box.className = 'code-block not-prose';
+			const bar = document.createElement('div');
+			bar.className = 'code-bar';
+			const label = document.createElement('span');
+			label.textContent = names[lang] ?? lang;
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'code-copy';
+			button.setAttribute('aria-label', 'Copy code');
+			const idle = '<i class="bi bi-clipboard"></i> Copy';
+			button.innerHTML = idle;
+			button.addEventListener('click', async () => {
+				try {
+					const code = commands.length ? commands.map((l) => l.textContent).join('\n') : pre.innerText;
+					await navigator.clipboard.writeText(code.replace(/\n$/, ''));
+					button.innerHTML = '<i class="bi bi-check2"></i> Copied';
+				} catch {
+					button.textContent = 'Press Ctrl+C';
+					getSelection()?.selectAllChildren(pre);
+				}
+				setTimeout(() => (button.innerHTML = idle), 1600);
+			});
+			// console blocks (the usual docs convention): lines written with "$ " are commands, the rest is output.
+			// The "$ " leaves the text and is drawn by CSS, so it is never selected; Copy takes only the commands.
+			let commands: HTMLElement[] = [];
+			if (['console', 'shellsession'].includes(lang)) {
+				let continued = false;
+				pre.querySelectorAll<HTMLElement>('.line').forEach((line) => {
+					const text = line.textContent ?? '';
+					const typed = !continued && text.startsWith('$ ');
+					if (typed) {
+						let left = 2; // cut "$ " from the front, even if the highlighter split it
+						const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+						for (let node = walker.nextNode() as Text | null; node && left; node = walker.nextNode() as Text | null) {
+							const n = Math.min(left, node.data.length);
+							node.deleteData(0, n);
+							left -= n;
+						}
+						line.classList.add('prompt');
+					}
+					if (typed || continued) commands.push(line);
+					else line.classList.add('output');
+					continued = (typed || continued) && text.trimEnd().endsWith('\\');
+				});
+			}
+			bar.append(label, button);
+			pre.replaceWith(box);
+			box.append(bar, pre);
+		});
+	}
+	document.addEventListener('astro:page-load', decorateCode);
+</script>
+
 <style is:global>
-	.content pre {
-		background-color: #cdc8ff0d;
-		border-radius: 0.5rem;
-		font-size: 0.9rem;
+	.content {
+		--code-bg: #ffffff;
+		--code-bar: #f0eeec;
+		--code-border: #d6d3d1;
+		--code-muted: #57534e;
+		--inline-bg: #e7e5e4;
+		--inline-fg: #b43c0a;
+	}
+	.dark .content {
+		--code-bg: #16181d;
+		--code-bar: #232529;
+		--code-border: #44403c;
+		--code-muted: #a8a29e;
+		--inline-bg: #33302e;
+		--inline-fg: #fb923c;
 	}
 
-	.content code {
+	/* `inline code` */
+	.content :not(pre) > code {
+		background: var(--inline-bg);
+		color: var(--inline-fg);
+		border-radius: 0.3rem;
+		padding: 0.1rem 0.35rem;
+		font-size: 0.9em;
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+
+	/* ``` fenced blocks ``` */
+	.content .code-block {
+		margin: 1.5rem 0;
+		border: 1px solid var(--code-border);
+		border-radius: 0.6rem;
+		overflow: hidden;
+		box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+	}
+	.content .code-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.3rem 0.5rem 0.3rem 1rem;
+		background: var(--code-bar);
+		border-bottom: 1px solid var(--code-border);
+		color: var(--code-muted);
+		font-size: 0.75rem;
+		line-height: 1.5rem;
+		user-select: none;
+	}
+	.content .code-copy {
+		border-radius: 0.35rem;
+		padding: 0 0.55rem;
+		cursor: pointer;
+	}
+	.content .code-copy:hover,
+	.content .code-copy:focus-visible {
+		background: var(--code-border);
+		color: inherit;
+	}
+	.content pre.astro-code {
+		margin: 0;
+		padding: 0.9rem 1rem;
+		background-color: var(--code-bg);
+		color: var(--shiki-light);
+		font-size: 0.85rem;
+		line-height: 1.65;
 		overflow-x: auto;
+		tab-size: 4;
 	}
-
-	.content [data-rehype-pretty-code-figure] code {
-		padding: 0 !important;
+	.content pre.astro-code span {
+		color: var(--shiki-light);
 	}
-	.content pre > code span[data-line] {
-		border-left: 0.5rem solid transparent;
-		padding: 0 0.5rem;
+	/* console blocks: the prompt is generated content, so it is never selected or copied */
+	.content pre.astro-code .line.output,
+	.content pre.astro-code .line.output span {
+		color: var(--code-muted);
 	}
-
-	.content pre > code span:first-of-type {
-		border-top-left-radius: 0.5rem;
-		border-top-right-radius: 0.5rem;
-		padding-top: 0.5rem;
+	.content pre.astro-code .line.prompt::before {
+		content: '$ ';
+		color: var(--code-muted);
+		user-select: none;
 	}
-	.content pre > code span:last-of-type {
-		border-bottom-left-radius: 0.5rem;
-		border-bottom-right-radius: 0.5rem;
-		padding-bottom: 0.5rem;
-	}
-
-	.content pre > code .highlighted {
-		border-left: 0.5rem solid rgba(209, 213, 219, 0.6) !important;
-		background-color: rgba(229, 231, 235, 0.05);
-	}
-	/** 
-     *  data-line-numbers will be enabled on markdown  
-     *  with `showLineNumbers` meta string on it
-     */
-	.content pre > code[data-line-numbers] {
-		counter-reset: line;
-	}
-	.content pre > code[data-line-numbers] > span[data-line]::before {
-		counter-increment: line;
-		content: counter(line);
-		display: inline-block;
-		margin-right: 2rem;
-		width: 1rem;
-		text-align: left;
-		color: #7ca2dfad;
-	}
-	.content pre > code > span[data-line]::before {
-		content: '';
-		display: inline-block;
-		width: 1rem;
-		text-align: right;
-	}
-
-	/** 
-     *  we'll need to adjust the space required 
-     *  the number depending on the number of digits 
-     */
-	.content pre > code[data-line-numbers-max-digits='2'] > span[data-line]::before {
-		width: 2rem;
-	}
-
-	.content code[data-line-numbers-max-digits='3'] > span[data-line]::before {
-		width: 3rem;
+	.dark .content pre.astro-code,
+	.dark .content pre.astro-code span {
+		color: var(--shiki-dark);
 	}
 </style>

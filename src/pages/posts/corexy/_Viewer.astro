@@ -1,0 +1,327 @@
+---
+// Interactive 3D model of the String CoreXY toy.
+// The pieces are STL exports of corexy.scad (see scripts/corexy_export.py); the moving
+// parts are positioned with the same maths the SCAD file uses:
+//   right knob turns = -(x + y) / TURN,  left knob turns = (y - x) / TURN
+---
+
+<div class="corexy-viewer not-prose my-8 overflow-hidden rounded-xl border border-gray-300 dark:border-gray-700">
+	<div class="cv-stage relative aspect-[16/10] w-full bg-gradient-to-b from-gray-100 to-gray-300 dark:from-stone-800 dark:to-stone-950">
+		<canvas class="cv-canvas block h-full w-full touch-none"></canvas>
+		<div class="cv-loading absolute inset-0 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+			Loading the model...
+		</div>
+		<div class="cv-readout pointer-events-none absolute left-3 top-3 rounded-md bg-black/55 px-2 py-1 font-mono text-xs leading-5 text-white">
+		</div>
+		<div class="pointer-events-none absolute bottom-2 right-3 text-xs text-gray-500 dark:text-gray-400">
+			drag to rotate, scroll to zoom
+		</div>
+	</div>
+
+	<div class="grid gap-4 p-4 sm:grid-cols-2">
+		<label class="block text-sm">
+			<span class="flex justify-between">
+				<span class="font-semibold" style="color:#d6336c">Right knob (loop A, red)</span>
+				<span class="cv-right-val font-mono text-gray-500"></span>
+			</span>
+			<input class="cv-right mt-1 w-full" type="range" min="-100" max="100" step="any" value="0" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between">
+				<span class="font-semibold" style="color:#1c7ed6">Left knob (loop B, blue)</span>
+				<span class="cv-left-val font-mono text-gray-500"></span>
+			</span>
+			<input class="cv-left mt-1 w-full" type="range" min="-100" max="100" step="any" value="0" />
+		</label>
+	</div>
+
+	<div class="flex flex-wrap items-center gap-2 border-t border-gray-300 p-4 text-sm dark:border-gray-700">
+		<span class="mr-1 text-gray-500">Animate:</span>
+		<button type="button" data-move="x" class="cv-btn">X <span class="opacity-60">(same way)</span></button>
+		<button type="button" data-move="y" class="cv-btn">Y <span class="opacity-60">(opposite)</span></button>
+		<button type="button" data-move="right" class="cv-btn">Right knob only</button>
+		<button type="button" data-move="left" class="cv-btn">Left knob only</button>
+		<button type="button" data-move="circle" class="cv-btn">Circle</button>
+		<button type="button" data-move="stop" class="cv-btn">Stop</button>
+		<span class="ml-auto flex items-center gap-3">
+			<label class="flex items-center gap-1"><input class="cv-loop-a" type="checkbox" checked /> loop A</label>
+			<label class="flex items-center gap-1"><input class="cv-loop-b" type="checkbox" checked /> loop B</label>
+		</span>
+	</div>
+</div>
+
+<style>
+	.cv-btn {
+		border-radius: 0.375rem;
+		border: 1px solid rgb(156 163 175 / 0.6);
+		padding: 0.25rem 0.6rem;
+		cursor: pointer;
+		background: transparent;
+	}
+	.cv-btn:hover {
+		background: rgb(156 163 175 / 0.2);
+	}
+	.cv-btn.active {
+		background: #f97316;
+		border-color: #f97316;
+		color: white;
+	}
+</style>
+
+<script>
+	import * as THREE from 'three';
+	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+	import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+
+	const BASE = '/corexy';
+	// group file -> colour (the same colours as the OpenSCAD assembly view)
+	const LOOKS: Record<string, number> = {
+		base: 0x708090, rails: 0xb0c4de, sliders: 0x4682b4, beam: 0xb0c4de, carriage: 0xffa500,
+		head: 0x3cb371, pul_front: 0xf5f5f5, pul_gantry: 0xf5f5f5, knob_a: 0xff6347, knob_b: 0xff6347,
+		pins_static: 0x1a1a1a, pins_gantry: 0x1a1a1a
+	};
+	const YARN_D = 1.1;
+	const PERIOD = 7; // seconds per animation cycle
+
+	interface Params {
+		KX: number; Y0: number; F: number; FY: number; JIN: number; RP: number; RM: number; TURN: number;
+		TIE_X: number; ZA: number; ZB: number; CX_MAX: number; JY_MIN: number; JY_MAX: number; KNOB_MAX: number;
+	}
+	const at = <T,>(a: T[], i: number) => a[i] as T;
+	let teardown: (() => void) | null = null;
+
+	async function init() {
+		teardown?.();
+		const found = document.querySelector<HTMLElement>('.corexy-viewer');
+		if (!found) return;
+		const root: HTMLElement = found;
+		const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const canvas = $<HTMLCanvasElement>('.cv-canvas');
+		const stage = $<HTMLElement>('.cv-stage');
+
+		const P = (await (await fetch(`${BASE}/params.json`)).json()) as Params;
+		const AMP_D = Math.min(P.CX_MAX, P.JY_MAX);
+		const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+		// ------------------------------------------------------------ scene
+		const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+		const scene = new THREE.Scene();
+		const camera = new THREE.PerspectiveCamera(32, 16 / 10, 1, 2000);
+		camera.up.set(0, 0, 1);
+		camera.position.set(0, -250, 230);
+		const controls = new OrbitControls(camera, canvas);
+		controls.target.set(0, 0, 12);
+		controls.enableDamping = true;
+		controls.maxPolarAngle = Math.PI * 0.49;
+		scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.35));
+		const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+		sun.position.set(-120, -160, 300);
+		scene.add(sun);
+
+		// groups that move: gantry (sliders, beam, outer pulleys) in y, carriage in x and y, knobs turn
+		const gantry = new THREE.Group();
+		const carriage = new THREE.Group();
+		const knobA = new THREE.Group();
+		const knobB = new THREE.Group();
+		knobA.position.set(P.KX, P.Y0, 0);
+		knobB.position.set(-P.KX, P.Y0, 0);
+		scene.add(gantry, carriage, knobA, knobB);
+		const homeOf: Record<string, THREE.Object3D> = {
+			sliders: gantry, beam: gantry, pul_gantry: gantry, pins_gantry: gantry,
+			carriage, head: carriage, knob_a: knobA, knob_b: knobB
+		};
+
+		const loader = new STLLoader();
+		await Promise.all(
+			Object.keys(LOOKS).map(
+				(name) =>
+					new Promise<void>((resolve) => {
+						loader.load(`${BASE}/${name}.stl`, (geo) => {
+							if (name === 'knob_a') geo.translate(-P.KX, -P.Y0, 0); // spin about its own axis
+							if (name === 'knob_b') geo.translate(P.KX, -P.Y0, 0);
+							geo.computeVertexNormals();
+							const mesh = new THREE.Mesh(
+								geo,
+								new THREE.MeshStandardMaterial({ color: LOOKS[name], roughness: 0.55, metalness: 0.05 })
+							);
+							(homeOf[name] ?? scene).add(mesh);
+							resolve();
+						}, undefined, () => resolve());
+					})
+			)
+		);
+		$('.cv-loading').remove();
+
+		// ------------------------------------------------------------ yarn
+		// port of string_loop() in corexy.scad: straight tangent runs + arcs round each pulley
+		type Node = [number, number, number, number]; // x, y, radius, wrap (+1 ccw, -1 cw)
+		const rot90 = (v: number[]) => [-v[1]!, v[0]!];
+		function tdir(c1: number[], r1: number, c2: number[], r2: number) {
+			const D = [c2[0]! - c1[0]!, c2[1]! - c1[1]!];
+			const dl = r2 - r1;
+			const DD = D[0]! * D[0]! + D[1]! * D[1]!;
+			const L = Math.sqrt(DD - dl * dl);
+			const R = rot90(D);
+			return [(L * D[0]! - dl * R[0]!) / DD, (L * D[1]! - dl * R[1]!) / DD];
+		}
+		function loopPoints(L: Node[], z: number): THREE.Vector3[] {
+			const n = L.length;
+			const segs: number[][][] = [];
+			for (let i = 0; i < n - 1; i++) {
+				const a = at(L, i), b = at(L, i + 1);
+				const c1 = [a[0], a[1]], r1 = a[2] * a[3];
+				const c2 = [b[0], b[1]], r2 = b[2] * b[3];
+				const nl = rot90(tdir(c1, r1, c2, r2));
+				segs.push([[c1[0]! - r1 * nl[0]!, c1[1]! - r1 * nl[1]!], [c2[0]! - r2 * nl[0]!, c2[1]! - r2 * nl[1]!]]);
+			}
+			const pts: number[][] = [at(at(segs, 0), 0)];
+			for (let i = 1; i < n - 1; i++) {
+				const [cx, cy, r, w] = at(L, i);
+				const pin = at(at(segs, i - 1), 1), pout = at(at(segs, i), 0);
+				const a0 = (Math.atan2(pin[1]! - cy, pin[0]! - cx) * 180) / Math.PI;
+				const a1 = (Math.atan2(pout[1]! - cy, pout[0]! - cx) * 180) / Math.PI;
+				const sw = w > 0 ? (a1 - a0 + 720) % 360 : -((a0 - a1 + 720) % 360);
+				const k = Math.max(2, Math.ceil(Math.abs(sw) / 8));
+				pts.push(pin);
+				for (let j = 1; j < k; j++) {
+					const t = ((a0 + (sw * j) / k) * Math.PI) / 180;
+					pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+				}
+				pts.push(pout);
+			}
+			pts.push(at(at(segs, n - 2), 1));
+			return pts.map((p) => new THREE.Vector3(p[0], p[1], z));
+		}
+		function loopA(px: number, py: number): Node[] {
+			return [
+				[px - P.TIE_X, py + P.RP, 0, 0], [-P.F, py, P.RP, 1], [-P.F, P.FY, P.RP, 1], [P.F, P.FY, P.RP, 1],
+				[P.KX, P.Y0, P.RM, 1], [P.JIN, py, P.RP, -1], [px + P.TIE_X, py - P.RP, 0, 0]
+			];
+		}
+		function loopB(px: number, py: number): Node[] {
+			return [
+				[px + P.TIE_X, py + P.RP, 0, 0], [P.F, py, P.RP, -1], [P.F, P.FY, P.RP, -1], [-P.F, P.FY, P.RP, -1],
+				[-P.KX, P.Y0, P.RM, -1], [-P.JIN, py, P.RP, 1], [px - P.TIE_X, py - P.RP, 0, 0]
+			];
+		}
+		const yarnMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+		const yarns = [
+			{ mesh: new THREE.Mesh(new THREE.BufferGeometry(), yarnMat(0xdc143c)), make: loopA, z: P.ZA },
+			{ mesh: new THREE.Mesh(new THREE.BufferGeometry(), yarnMat(0x1e90ff)), make: loopB, z: P.ZB }
+		];
+		yarns.forEach((y) => scene.add(y.mesh));
+		function tube(pts: THREE.Vector3[]) {
+			const path = new THREE.CurvePath<THREE.Vector3>();
+			for (let i = 0; i < pts.length - 1; i++) {
+				if (at(pts, i).distanceToSquared(at(pts, i + 1)) > 1e-8) path.add(new THREE.LineCurve3(at(pts, i), at(pts, i + 1)));
+			}
+			return new THREE.TubeGeometry(path, pts.length * 2, YARN_D, 8, false);
+		}
+
+		// ------------------------------------------------------------ state
+		let px = 0, py = 0;
+		let move: string | null = null;
+		let t0 = 0;
+		const right = $<HTMLInputElement>('.cv-right');
+		const left = $<HTMLInputElement>('.cv-left');
+		const fmt = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(1);
+
+		function apply() {
+			gantry.position.set(0, py, 0);
+			carriage.position.set(px, py, 0);
+			const thA = -(px + py) / P.TURN * 2 * Math.PI;
+			const thB = (py - px) / P.TURN * 2 * Math.PI;
+			knobA.rotation.z = thA;
+			knobB.rotation.z = thB;
+			yarns.forEach((y, i) => {
+				y.mesh.geometry.dispose();
+				y.mesh.geometry = tube(loopPoints(y.make(px, py), y.z));
+				y.mesh.visible = (i === 0 ? $<HTMLInputElement>('.cv-loop-a') : $<HTMLInputElement>('.cv-loop-b')).checked;
+			});
+			const rTurns = -(px + py) / P.TURN, lTurns = (py - px) / P.TURN;
+			$('.cv-right-val').textContent = `${rTurns >= 0 ? '+' : ''}${rTurns.toFixed(2)} turns`;
+			$('.cv-left-val').textContent = `${lTurns >= 0 ? '+' : ''}${lTurns.toFixed(2)} turns`;
+			$('.cv-readout').innerHTML = `carriage x ${fmt(px)} mm<br>carriage y ${fmt(py)} mm`;
+			if (move) {
+				right.value = String((rTurns / P.KNOB_MAX) * 100);
+				left.value = String((lTurns / P.KNOB_MAX) * 100);
+			}
+		}
+		// The knob being dragged keeps its value. At the end of travel the carriage can't follow both
+		// knobs any more, so the OTHER knob is forced round (and its slider moves), as on the real toy.
+		function fromKnobs(dragged: 'right' | 'left' = 'right') {
+			const own = dragged === 'right' ? right : left, other = dragged === 'right' ? left : right;
+			const xm = (2 * P.CX_MAX) / P.TURN; // |R + L| <= xm
+			const lo = (2 * P.JY_MIN) / P.TURN, hi = (2 * P.JY_MAX) / P.TURN; // lo <= L - R <= hi
+			// the same limits for the follower F, seen from the dragged knob D: a <= F - D <= b
+			const [a, b] = dragged === 'right' ? [lo, hi] : [-hi, -lo];
+			const wantD = (+own.value / 100) * P.KNOB_MAX, wantF = (+other.value / 100) * P.KNOB_MAX;
+			const D = clamp(wantD, (-xm - b) / 2, (xm - a) / 2); // in a corner nothing can give
+			const F = clamp(wantF, Math.max(-xm - D, D + a), Math.min(xm - D, D + b));
+			if (D !== wantD) own.value = String((D / P.KNOB_MAX) * 100);
+			if (F !== wantF) other.value = String((F / P.KNOB_MAX) * 100);
+			const [R, L] = dragged === 'right' ? [D, F] : [F, D];
+			px = (-(R + L) * P.TURN) / 2;
+			py = ((L - R) * P.TURN) / 2;
+			apply();
+		}
+		function frameAt(t: number) {
+			const s = Math.sin(2 * Math.PI * t), c = Math.cos(2 * Math.PI * t);
+			switch (move) {
+				case 'x': px = P.CX_MAX * s; py = 0; break;
+				case 'y': px = 0; py = P.JY_MAX * s; break;
+				case 'right': px = AMP_D * s; py = AMP_D * s; break;
+				case 'left': px = -AMP_D * s; py = AMP_D * s; break;
+				case 'circle': px = 0.8 * P.CX_MAX * c; py = 0.8 * P.JY_MAX * s; break;
+			}
+			apply();
+		}
+		function setMove(m: string | null, dragged: 'right' | 'left' = 'right') {
+			move = m === 'stop' ? null : m;
+			t0 = performance.now();
+			root.querySelectorAll('.cv-btn').forEach((b) => b.classList.toggle('active', (b as HTMLElement).dataset.move === move));
+			if (!move) fromKnobs(dragged);
+		}
+
+		right.addEventListener('input', () => setMove(null, 'right'));
+		left.addEventListener('input', () => setMove(null, 'left'));
+		root.querySelectorAll<HTMLElement>('.cv-btn').forEach((b) => b.addEventListener('click', () => setMove(b.dataset.move!)));
+		root.querySelector('.cv-loop-a')!.addEventListener('change', apply);
+		root.querySelector('.cv-loop-b')!.addEventListener('change', apply);
+		fromKnobs();
+
+		// ------------------------------------------------------------ loop
+		let visible = true, raf = 0;
+		const io = new IntersectionObserver((e) => { visible = !!e[0]?.isIntersecting; }, { threshold: 0 });
+		io.observe(stage);
+		function resize() {
+			const w = stage.clientWidth, h = stage.clientHeight;
+			renderer.setSize(w, h, false);
+			camera.aspect = w / h;
+			camera.updateProjectionMatrix();
+		}
+		const ro = new ResizeObserver(resize);
+		ro.observe(stage);
+		resize();
+		function tick() {
+			raf = requestAnimationFrame(tick);
+			if (!visible) return;
+			if (move) frameAt((((performance.now() - t0) / 1000) % PERIOD) / PERIOD);
+			controls.update();
+			renderer.render(scene, camera);
+		}
+		tick();
+
+		teardown = () => {
+			cancelAnimationFrame(raf);
+			io.disconnect();
+			ro.disconnect();
+			controls.dispose();
+			renderer.dispose();
+		};
+	}
+
+	document.addEventListener('astro:page-load', init);
+	document.addEventListener('astro:before-swap', () => { teardown?.(); teardown = null; });
+</script>

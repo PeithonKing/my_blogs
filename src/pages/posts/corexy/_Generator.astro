@@ -1,0 +1,220 @@
+---
+// "Make it fit your printer": changes the size and clearances of corexy.scad, renders every
+// part to STL in the browser (OpenSCAD compiled to WebAssembly, in web workers) and hands
+// you a zip. Nothing is uploaded; the first click downloads the ~11 MB OpenSCAD engine.
+const base = '/corexy';
+---
+
+<div class="corexy-gen not-prose my-8 rounded-xl border border-gray-300 p-4 dark:border-gray-700">
+	<fieldset class="rounded-lg border border-gray-300 px-3 pb-3 dark:border-gray-700">
+		<legend class="px-1 text-sm font-semibold">Size</legend>
+		<div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Travel left-right (<code>work_x</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="work_x" type="range" min="50" max="150" step="2" value="72" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Travel front-back (<code>work_y</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="work_y" type="range" min="50" max="170" step="2" value="80" />
+		</label>
+		</div>
+	</fieldset>
+	<fieldset class="mt-4 rounded-lg border border-gray-300 px-3 pb-3 dark:border-gray-700">
+		<legend class="px-1 text-sm font-semibold">Tolerance</legend>
+		<div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Sliding gap (<code>slide_clearance</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="slide_clearance" type="range" min="0" max="0.6" step="0.05" value="0.2" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Socket gap (<code>socket_clearance</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="socket_clearance" type="range" min="0" max="0.6" step="0.05" value="0.15" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Spinning gap (<code>spin_clearance</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="spin_clearance" type="range" min="0" max="0.6" step="0.05" value="0.25" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Pin hole for 1.75 mm filament (<code>pin_hole</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="pin_hole" type="range" min="1.9" max="3" step="0.05" value="2.3" />
+		</label>
+		</div>
+	</fieldset>
+	<fieldset class="mt-4 rounded-lg border border-gray-300 px-3 pb-3 dark:border-gray-700">
+		<legend class="px-1 text-sm font-semibold">Yarn</legend>
+		<div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Yarn thickness (<code>yarn_d</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="yarn_d" type="range" min="0.5" max="2" step="0.1" value="1.1" />
+		</label>
+		<label class="block text-sm">
+			<span class="flex justify-between"><span>Yarn hole (<code>yarn_hole</code>)</span><span class="cg-val font-mono text-gray-500"></span></span>
+			<input class="cg-in mt-1 w-full" data-k="yarn_hole" type="range" min="1.5" max="4" step="0.1" value="2.5" />
+		</label>
+		</div>
+	</fieldset>
+
+	<p class="cg-summary mt-3 text-sm text-gray-600 dark:text-gray-300"></p>
+
+	<div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+		<button type="button" class="cg-go cg-btn cg-primary">Generate my STLs</button>
+		<button type="button" class="cg-reset cg-btn">Reset values</button>
+		<a class="cg-btn" href={`${base}/corexy_stls.zip`} download>Download the default STLs (zip)</a>
+		<a class="cg-btn" href={`${base}/corexy.scad`} download>corexy.scad</a>
+	</div>
+	<div class="cg-status mt-3 hidden text-sm"></div>
+	<a class="cg-dl cg-btn cg-primary mt-3 hidden" href="#" download="corexy_stls_custom.zip">Download your STLs (zip)</a>
+</div>
+
+<style>
+	.cg-btn {
+		display: inline-block;
+		border-radius: 0.375rem;
+		border: 1px solid rgb(156 163 175 / 0.6);
+		padding: 0.3rem 0.7rem;
+		cursor: pointer;
+		background: transparent;
+		text-decoration: none;
+	}
+	.cg-btn:hover {
+		background: rgb(156 163 175 / 0.2);
+	}
+	.cg-primary {
+		background: #f97316;
+		border-color: #f97316;
+		color: white;
+	}
+	.cg-primary:hover {
+		background: #ea580c;
+	}
+	.cg-btn[disabled] {
+		opacity: 0.5;
+		cursor: wait;
+	}
+</style>
+
+<script>
+	import JSZip from 'jszip';
+
+	const BASE = '/corexy';
+	// [part, copies]: the same list as PRINT in corexy.scad; slowest first so the workers stay busy
+	const JOBS: [string, number][] = [
+		['base', 1], ['knob', 2], ['slider_l', 1], ['slider_r', 1], ['carriage', 1],
+		['rail', 2], ['beam', 1], ['head_blank', 1], ['pulley', 8]
+	];
+	let busy = false;
+
+	function init() {
+		const root = document.querySelector<HTMLElement>('.corexy-gen');
+		if (!root) return;
+		const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const inputs = [...root.querySelectorAll<HTMLInputElement>('.cg-in')];
+		const status = $('.cg-status');
+		const go = $<HTMLButtonElement>('.cg-go');
+		const dl = $<HTMLAnchorElement>('.cg-dl');
+
+		type Vals = { work_x: number; work_y: number } & Record<string, number>;
+		function values(): Vals {
+			return Object.fromEntries(inputs.map((i) => [i.dataset.k!, +i.value])) as Vals;
+		}
+		function refresh() {
+			inputs.forEach((i) => {
+				i.parentElement!.querySelector('.cg-val')!.textContent = String(+i.value);
+			});
+			const v = values();
+			const fx = v.work_x + 83, fy = v.work_y + 66.5; // frame size follows the travel (see FRAME_X, FRAME_Y)
+			const yarn = Math.ceil((4 * (v.work_x / 2 + 33.5) + 2 * (v.work_y + 49.5)) / 10 + 25);
+			$('.cg-summary').innerHTML =
+				`Frame <b>${fx} x ${fy.toFixed(1)} mm</b> (the base is one piece, so your bed has to be at least that), ` +
+				`about <b>${yarn} cm</b> of yarn per loop.` +
+				(v.work_x > 120 || v.work_y > 120 ? ' <b>Long rails will flex more.</b>' : '');
+		}
+		inputs.forEach((i) => i.addEventListener('input', refresh));
+		$('.cg-reset').addEventListener('click', () => {
+			inputs.forEach((i) => (i.value = i.defaultValue));
+			refresh();
+		});
+		refresh();
+
+		// the generated zip is a blob: link, so record its download by name
+		let made: Record<string, number> = {};
+		dl.addEventListener('click', () => window.posthog?.capture('corexy_custom_zip_downloaded', made));
+
+		go.addEventListener('click', async () => {
+			if (busy) return;
+			busy = true;
+			go.disabled = true;
+			dl.classList.add('hidden');
+			status.classList.remove('hidden');
+			status.textContent = 'Loading OpenSCAD (about 11 MB, once)...';
+			const t0 = performance.now();
+			const settings = values();
+			const track = (outcome: 'ok' | 'refused' | 'error', extra: Record<string, unknown> = {}) =>
+				window.posthog?.capture('corexy_stls_generated', {
+					...settings, ...extra, status: outcome, duration_s: Math.round((performance.now() - t0) / 100) / 10
+				});
+			try {
+				const scad = await (await fetch(`${BASE}/corexy.scad`)).text();
+				const defs = values();
+				const queue = [...JOBS];
+				const total = queue.length;
+				const results: Record<string, Uint8Array> = {};
+				const failures: string[] = [];
+				const nWorkers = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+				let done = 0;
+				const workers = Array.from({ length: nWorkers }, () => new Worker(`${BASE}/worker.js`, { type: 'module' }));
+				const rendering = new Set<string>();
+				const show = () => {
+					status.textContent = `Rendering with ${nWorkers} workers: ${done} of ${total} parts done` +
+						(rendering.size ? ` (now: ${[...rendering].join(', ')})` : '') +
+						` - ${Math.round((performance.now() - t0) / 1000)} s`;
+				};
+				const tick = setInterval(show, 500);
+				await Promise.all(workers.map((w) => new Promise<void>((resolve) => {
+					const next = () => {
+						const job = queue.shift();
+						if (!job) { w.terminate(); resolve(); return; }
+						rendering.add(job[0]);
+						show();
+						w.onmessage = (e) => {
+							rendering.delete(job[0]);
+							done++;
+							if (e.data.bytes) results[job[0]] = e.data.bytes;
+							else failures.push(`${job[0]}: ${(e.data.problems || []).join(' ') || 'no output'}`);
+							next();
+						};
+						w.onerror = (e) => { failures.push(`${job[0]}: ${e.message}`); rendering.delete(job[0]); done++; next(); };
+						w.postMessage({ id: job[0], scad, part: job[0], defs });
+					};
+					next();
+				})));
+				clearInterval(tick);
+				if (failures.length) {
+					status.textContent = 'OpenSCAD refused these values: ' + failures[0];
+					track('refused', { workers: nWorkers, message: failures[0]!.slice(0, 300) });
+				} else {
+					const zip = new JSZip();
+					const dir = zip.folder('corexy_stls')!;
+					for (const [part, n] of JOBS) {
+						if (n === 1) dir.file(`${part}.stl`, results[part]!);
+						else for (let k = 1; k <= n; k++) dir.file(`${part}_${k}.stl`, results[part]!);
+					}
+					dir.file('settings.txt', Object.entries(defs).map(([k, v]) => `${k} = ${v}`).join('\n') + '\n');
+					const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+					if (dl.dataset.url) URL.revokeObjectURL(dl.dataset.url);
+					dl.dataset.url = dl.href = URL.createObjectURL(blob);
+					dl.classList.remove('hidden');
+					track('ok', { workers: nWorkers });
+					made = settings;
+					status.textContent = `Done in ${Math.round((performance.now() - t0) / 1000)} s: ${JOBS.reduce((a, j) => a + j[1], 0)} STL files, ${(blob.size / 1e6).toFixed(1)} MB zipped.`;
+				}
+			} catch (err) {
+				status.textContent = 'Something went wrong: ' + (err as Error).message;
+				track('error', { message: (err as Error).message.slice(0, 300) });
+			}
+			busy = false;
+			go.disabled = false;
+		});
+	}
+	document.addEventListener('astro:page-load', init);
+</script>

@@ -3,10 +3,10 @@ import rss, { pagesGlobToRssItems } from '@astrojs/rss';
 export async function GET(context) {
 
   const rssItems = await pagesGlobToRssItems(
-    import.meta.glob('./posts/*.{md,mdx}'),
+    import.meta.glob(['./posts/*.{md,mdx}', './posts/*/index.{md,mdx}']),
   )
 
-  const posts = import.meta.glob('./posts/*.{md,mdx}', { eager: true });
+  const posts = import.meta.glob(['./posts/*.{md,mdx}', './posts/*/index.{md,mdx}'], { eager: true });
 
   const enclosures = Object.values(posts).map((post) => {
     const { frontmatter } = post;

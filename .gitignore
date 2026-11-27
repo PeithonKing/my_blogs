@@ -22,8 +22,11 @@ pnpm-debug.log*
 public/images/trial
 
 
-public/images/two_twigs
+public/images/two_twigs/big
 
 # PostHog artifacts
 posthog-setup-report.md
 .posthog-events.json
+
+# Astro's generated types and caches
+.astro/

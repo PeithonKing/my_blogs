@@ -1,0 +1,205 @@
+---
+layout: ../../../layouts/post.astro
+title: "String CoreXY Toy"
+pubDate: 2026-11-27
+description: "A fully 3D printed, hand-cranked CoreXY for learning how the mechanism works: interactive model, working principle, printing, assembly, stringing and a custom STL generator."
+author: "Aritra Mukhopadyay"
+excerpt: "A fully 3D printed, hand-cranked CoreXY for learning how the mechanism works. Includes an interactive model, the build guide and a custom STL generator."
+image:
+  src: /images/corexy/assembly.webp
+  alt: "Render of the String CoreXY toy"
+tags: ["maker", "3d-printing", "openscad", "corexy"]
+show: true
+readingTime: 6
+needLatex: true
+---
+
+import CorexyViewer from './_Viewer.astro';
+import CorexyGenerator from './_Generator.astro';
+import CorexyLinks from './_Links.astro';
+import Carousel from '../../../components/Carousel.astro';
+
+The String CoreXY Toy is a hand-cranked CoreXY mechanism. All structural parts are 3D printed. The belts are two loops of cotton yarn, and the pins are short pieces of 1.75 mm filament. Two knobs take the place of the motors.
+
+The purpose is to understand CoreXY with a physical model that can be operated, modified and inspected.
+
+The idea came from the [Manual CoreXY Mechanism](https://makerworld.com/en/models/1576726-manual-corexy-mechanism) ([video](https://youtu.be/tElMsCfxDCs)), which uses some non-printed parts. This is a new design, written from scratch in OpenSCAD.
+
+<CorexyLinks />
+
+## Interactive model
+
+Use the sliders to turn the knobs, or select an animation. Drag the model to rotate it and scroll to zoom. The loop checkboxes show or hide each loop.
+
+<CorexyViewer />
+
+## Working principle
+
+There are two yarn loops. Both ends of each loop are tied to the carriage.
+
+| Loop | Colour in renders | Level | Knob |
+|---|---|---|---|
+| A | red | lower | right |
+| B | blue | upper | left |
+
+The two levels let the loops cross without touching.
+
+| Knob input | Carriage motion |
+|---|---|
+| Both knobs, same direction | along X |
+| Both knobs, opposite directions | along Y |
+| Right knob only | diagonal, $x = y$ |
+| Left knob only | diagonal, $x = -y$ |
+
+With $R$ = 6 mm (the knob drum radius) and the knob angles in radians, $\theta_A$ for the right knob and $\theta_B$ for the left one, a carriage position $(x, y)$ is:
+
+$$\theta_A = -(x + y)/R \qquad\qquad \theta_B = (y - x)/R$$
+
+## Printing
+
+The STLs are already in print orientation, one file per copy, so the whole folder can be dropped into the slicer. The reference print was made in one plate on a Creality Hi.
+
+| Setting | Value |
+|---|---|
+| Material | PLA |
+| Nozzle | 0.4 mm |
+| Layer height | 0.2 mm |
+| Walls | 2 |
+| Infill | 5%, lightning |
+| Supports | tree (auto), "on build plate only" turned **off** |
+| Ironing | top surfaces |
+| Hole compensation | off |
+| Time and filament | about 3 h 15 min, 50 g |
+
+<Carousel images={[{ src: '/images/corexy/sliced_plate.webp', alt: 'All parts on one plate in the slicer', label: 'All parts on one plate in the slicer' }]} />
+
+| Qty | Files |
+|---|---|
+| 1 | `base.stl` |
+| 2 | `rail_1.stl`, `rail_2.stl` |
+| 1 | `slider_r.stl` |
+| 1 | `slider_l.stl` |
+| 1 | `beam.stl` |
+| 1 | `carriage.stl` |
+| 8 | `pulley_1.stl` to `pulley_8.stl` |
+| 2 | `knob_1.stl`, `knob_2.stl` |
+| 1 | `head_blank.stl` (optional) |
+
+## Other materials
+
+- Two pieces of yarn or string, about 80 cm each. The reference build used cotton yarn of about 1.1 mm; anything similar lying around the house can be used.
+- About 25 cm of 1.75 mm filament, for pins.
+- Wire cutters, or anything that cuts the filament cleanly.
+- A lighter or soldering iron, to melt the pin ends.
+
+## Assembly and stringing
+
+Follow the video. The complete written route, with the pin lengths, is in the [build guide](https://github.com/PeithonKing/corexy/blob/main/docs/build.md); the video does not show all of the stringing. Points to take care of:
+
+- Fit every pulley with its **raised ring at the bottom**.
+- Rail and beam pins are cut flush. Melt both ends of the pulley and knob pins into small heads.
+- Loop A takes the lower grooves and the right knob. Loop B takes the upper grooves and the left knob.
+- Pass the yarn through the hole in each knob drum and add one or two extra turns, so it cannot slip.
+- Keep both loops about equally tight. Unequal tension makes the gantry bind or go crooked.
+- If the sliding feels grippy, rub candle wax or pencil graphite on the rails and beam.
+
+<Carousel images={[{ src: '/images/corexy/top.webp', alt: 'Top view of the yarn routing', label: 'Top view of the yarn routing' }]} />
+
+## Custom size and fit
+
+The default clearances suit the reference printer. If parts come out too tight or too loose, or a different working area is needed, generate new STLs here. OpenSCAD runs inside the browser and nothing is uploaded.
+
+<CorexyGenerator />
+
+- The first run downloads the OpenSCAD engine, about 11 MB.
+- Rendering takes about 15 to 40 seconds, depending on the computer.
+- The default working area is 72 × 80 mm. The range is 50 to 150 mm in X and 50 to 170 mm in Y.
+- The base is a single piece, so the printer bed must fit the frame size shown.
+- Above about 120 mm, the 8 × 8 mm bars flex noticeably.
+
+The same export can be run locally with OpenSCAD 2021.01 or newer and [uv](https://docs.astral.sh/uv/):
+
+```console
+$ uv run build.py
+$ uv run build.py my_stl --work-x 100 --work-y 120 --slide-clearance 0.25
+```
+
+`--single` writes one file per part instead of one per copy, and `--help` lists all options. The script ends by printing the part counts, frame size, yarn length and pin cut list.
+
+## Heads
+
+A head is a detachable attachment that rides on the carriage, such as a pen holder or a pointer. It slides down into a slot on the front face of the carriage, which is open at the top and closed at the bottom, and lifts out the same way. The middle of the frame is open down to the table, so a pen head can reach paper underneath.
+
+<div class="grid grid-cols-2 gap-3">
+	<div>
+		<Carousel images={[{ src: '/images/corexy/part_carriage.webp', alt: 'Carriage with the slot', label: 'Carriage with the slot' }]} />
+	</div>
+	<div>
+		<Carousel images={[{ src: '/images/corexy/part_head_blank.webp', alt: 'The blank head, head_blank.stl', label: 'The blank head, head_blank.stl' }]} />
+	</div>
+</div>
+
+<Carousel images={[{ src: '/images/corexy/head_profile.svg', alt: 'Dimensioned drawing of the head tail', label: 'Dimensioned drawing of the head tail' }]} />
+
+Drawing of `head_tail()`, the part that slides into the slot. Both views are symmetric about the centre line. Solid lines are `head_tail()`; dashed lines show where your own design goes, drawn here as the blank head. The parameters are variables in `corexy.scad`; `FIT` is `socket_clearance`. The values shown are the defaults.
+
+`head_blank.stl` is a plain plate. Print it first to check the fit in the slot. If it is too tight or too loose, change `socket_clearance`.
+
+### Making a head
+
+`corexy.scad` provides two modules:
+
+- `head_tail()` creates the part that slides into the slot. Use it unchanged.
+- `on_head_mount()` places your own geometry just in front of the slot.
+
+Save this in a new `.scad` file next to `corexy.scad`. It produces the blank head:
+
+```openscad
+use <corexy.scad>
+
+head_tail();
+on_head_mount() {
+  // your design goes here
+  translate([-7.5, -2, 0]) cube([15, 2.01, 10.4]);
+}
+```
+
+Replace the cube with your own design, render it (F6) and export the STL.
+
+Inside `on_head_mount()`:
+
+| Axis | Meaning |
+|---|---|
+| origin | bottom centre of the head, just in front of the slot |
+| X | left and right |
+| -Y | forward, away from the carriage |
+| +Z | up |
+
+The design must overlap the plane y = 0 slightly (0.01 mm in the example), so that it fuses with the tail.
+
+### Space available
+
+These values are for the default size and fit.
+
+| Dimension | Value |
+|---|---|
+| Carriage width | 15 mm |
+| Height of the head tail | 10.4 mm |
+| Height of the head origin above the table | 6.9 mm |
+| Front yarn, at the front travel limit | about 19 mm ahead of the origin |
+| Maximum width that clears the sliders over the full X travel | about 17 mm |
+
+- A pen has to extend at least 6.9 mm below the head origin to touch the table.
+- A head that reaches further forward or sideways than these limits can hit the yarn or the sliders near the end of travel. Check by moving the carriage to its limits by hand.
+
+---
+
+## What I learnt from building it
+
+After printing the toy, I saw the problems with this design. If you look closely at the video, you can see the gantry skewing, and there is friction in the motion.
+
+I was learning CoreXY for a reason: I want to build a large, A0 sized pen plotter. Having built this model, I will not use CoreXY for that project. I think A0 is too large for CoreXY to work correctly.
+
+For that machine I would be better off with a simpler Cartesian design with three motors: two coupled motors for the Y axis and one for the X axis. I expect it to be faster and more robust for my use.
+
+CoreXY looks simple in a diagram, and the equations take only two lines. Still, it is different when the knobs are under your fingers: turn one, watch the carriage slide off along a diagonal, then turn the other and see it take the other one, and the idea settles in on its own. That was the whole point of this toy. It needs a few hours of printing, some filament and a bit of string from a drawer. Print one, change its size, give it a head of your own design, or simply keep it on the desk and play with it. The rest, your hands will figure out.

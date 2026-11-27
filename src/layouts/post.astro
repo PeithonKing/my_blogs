@@ -53,6 +53,8 @@ const { frontmatter } = Astro.props;
 
 	document.addEventListener('astro:page-load', () => {
 		postReadFired = false;
+		// this script stays loaded after the first post: only watch scrolling on post pages
+		if (!document.getElementById('progress-bar')) return;
 		window.addEventListener('scroll', updateProgress);
 	});
 

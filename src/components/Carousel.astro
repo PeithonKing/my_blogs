@@ -19,7 +19,22 @@ const remainingCount = Math.max(0, images.length - 4);
 ---
 
 <div class="carousel-container my-8 break-inside-avoid">
+	{/* One image: shown whole, like a normal post image; the click only opens it big */}
+	{
+		images.length === 1 && (
+			<button
+				type="button"
+				class="block w-full cursor-zoom-in"
+				aria-label={`Enlarge image: ${images[0]!.alt}`}
+				onclick={`openConfiguredGallery('${galleryId}', 0)`}
+			>
+				<img src={images[0]!.src} alt={images[0]!.alt} class="m-0 w-full" />
+			</button>
+		)
+	}
 	<div
+		hidden={images.length === 1}
+		class:list={[{ '!hidden': images.length === 1 }]}
 		class="grid aspect-video grid-cols-4 grid-rows-3 gap-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-200 dark:border-gray-800 dark:bg-gray-800"
 	>
 		{/* Main Left Image (75% width, full height) */}
@@ -41,7 +56,7 @@ const remainingCount = Math.max(0, images.length - 4);
 		{/* Right Column Stack */}
 		<div class="col-span-1 row-span-3 flex flex-col gap-0">
 			{
-				displayImages.slice(1).map((img, idx) => (
+				displayImages.slice(1).map((img: Image, idx: number) => (
 					<div
 						class="group relative flex-1 cursor-pointer overflow-hidden"
 						onclick={`openConfiguredGallery('${galleryId}', ${idx + 1})`}
@@ -67,25 +82,11 @@ const remainingCount = Math.max(0, images.length - 4);
 {/* Lightbox Modal */}
 <dialog
 	id={galleryId}
-	class="lightbox-modal group fixed inset-0 z-[100] h-full max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/80 focus:outline-none"
-	onclick={`if(event.target === this) closeGallery('${galleryId}')`}
+	class="lightbox-modal group fixed inset-0 z-[100] h-full max-h-none w-full max-w-none border-none bg-transparent p-0 shadow-none backdrop:bg-black/90 focus:outline-none"
+	onclick={`if(!['IMG', 'P', 'BUTTON', 'I'].includes(event.target.tagName)) closeGallery('${galleryId}')`}
 >
 	{/* Content Container */}
 	<div class="pointer-events-none relative flex h-full w-full items-center justify-center">
-		{/* Navigation Arrows */}
-		<button
-			class="pointer-events-auto absolute left-4 p-4 text-4xl text-white/50 transition-colors hover:text-white focus:outline-none"
-			onclick={`navigateGallery('${galleryId}', -1)`}
-		>
-			<i class="bi bi-chevron-left"></i>
-		</button>
-		<button
-			class="pointer-events-auto absolute right-4 p-4 text-4xl text-white/50 transition-colors hover:text-white focus:outline-none"
-			onclick={`navigateGallery('${galleryId}', 1)`}
-		>
-			<i class="bi bi-chevron-right"></i>
-		</button>
-
 		{/* Close Button */}
 		<button
 			class="pointer-events-auto absolute right-4 top-4 z-20 p-2 text-3xl text-white/50 hover:text-white focus:outline-none"
@@ -94,24 +95,38 @@ const remainingCount = Math.max(0, images.length - 4);
 			<i class="bi bi-x-lg"></i>
 		</button>
 
-		{/* Image Container */}
-		<div class="relative flex h-[96%] w-[96%] items-center justify-center">
-			<img
-				id={`${galleryId}-img`}
-				src=""
-				alt=""
-				class="animate-zoom-in pointer-events-auto max-h-full max-w-full rounded-sm object-contain shadow-2xl"
-			/>
-			<p
-				id={`${galleryId}-caption`}
-				class="absolute bottom-[-40px] left-0 right-0 text-center text-sm text-white/80"
-			>
-			</p>
+		{/* Image Track */}
+		<div
+			id={`${galleryId}-track`}
+			class="no-scrollbar pointer-events-auto flex h-full w-full snap-x snap-mandatory items-center overflow-x-auto overflow-y-hidden px-[10vw] md:px-0"
+		>
+			{
+				images.map((img: Image) => (
+					<div class="flex h-full w-[80vw] shrink-0 snap-center flex-col items-center justify-center gap-4 px-2 md:w-full md:px-8">
+						<img
+							src={img.src}
+							alt={img.alt}
+							class="animate-zoom-in pointer-events-auto !m-0 max-h-[85vh] max-w-full rounded-sm object-contain !border-none !outline-none !ring-0 !shadow-none"
+						/>
+						<p class="max-w-3xl px-4 text-center text-base font-medium tracking-wide text-white md:text-lg">
+							{img.label || ''}
+						</p>
+					</div>
+				))
+			}
 		</div>
 	</div>
 </dialog>
 
 <style>
+	/* Hide scrollbar for track */
+	.no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
+	.no-scrollbar {
+		-ms-overflow-style: none; /* IE and Edge */
+		scrollbar-width: none; /* Firefox */
+	}
 	/* 1px gap effect needs transparent borders or background gap strategy */
 	/* Handled by gap-[1px] and bg color on container */
 
@@ -157,135 +172,131 @@ const remainingCount = Math.max(0, images.length - 4);
 	}
 </style>
 
-<script is:inline define:vars={{ images, galleryId }}>
-	// Store gallery state locally to handling multiple instances
-	window.galleryData = window.galleryData || {};
-	window.galleryData[galleryId] = {
-		images: images,
-		currentIndex: 0
-	};
+<script is:inline define:vars={{ galleryId }}>
+	if (!window.carouselGalleryInitialized) {
+		window.carouselGalleryInitialized = true;
 
-	window.openConfiguredGallery = (id, index) => {
-		const dialog = document.getElementById(id);
-		const data = window.galleryData[id];
-		if (!dialog || !data) return;
+		window.openConfiguredGallery = (id, index) => {
+			const dialog = document.getElementById(id);
+			if (!dialog) return;
 
-		data.currentIndex = index;
-		updateGalleryImage(id);
+			dialog.showModal();
+			document.documentElement.style.overflow = 'hidden'; // Prevent background scroll
 
-		dialog.showModal();
+			// Scroll track to selected index
+			const track = document.getElementById(`${id}-track`);
+			if (track) {
+				setTimeout(() => {
+					if (track.children[index]) {
+						track.children[index].scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+					}
+				}, 10);
+			}
+		};
 
-		// Push State
-		const url = new URL(window.location);
-		url.hash = `#gallery-${id}`;
-		history.pushState({ galleryId: id }, '', url);
+		window.closeGallery = (id) => {
+			const dialog = document.getElementById(id);
+			if (!dialog) return;
 
-		document.documentElement.style.overflow = 'hidden'; // Prevent background scroll
-	};
-
-	window.closeGallery = (id) => {
-		const dialog = document.getElementById(id);
-		if (!dialog) return;
-
-		dialog.close();
-		document.documentElement.style.overflow = '';
-
-		// Remove hash if it exists
-		if (window.location.hash === `#gallery-${id}`) {
-			history.back(); // Use back to clean up logic if state was pushed
-		} else {
-			// Clean up hash manually if needed (edge case)
-			history.replaceState(null, '', window.location.pathname + window.location.search);
-		}
-	};
-
-	window.navigateGallery = (id, direction) => {
-		const data = window.galleryData[id];
-		if (!data) return;
-
-		data.currentIndex = (data.currentIndex + direction + data.images.length) % data.images.length;
-		updateGalleryImage(id);
-	};
-
-	function updateGalleryImage(id) {
-		const data = window.galleryData[id];
-		const imgEl = document.getElementById(`${id}-img`);
-		const capEl = document.getElementById(`${id}-caption`);
-
-		if (imgEl && data.images[data.currentIndex]) {
-			imgEl.src = data.images[data.currentIndex].src;
-			imgEl.alt = data.images[data.currentIndex].alt;
-
-			// Transition logic handled by CSS animation class
-			imgEl.classList.remove('animate-zoom-in');
-			void imgEl.offsetWidth; // trigger reflow
-			imgEl.classList.add('animate-zoom-in');
-		}
-		if (capEl) {
-			capEl.innerText = data.images[data.currentIndex].label || '';
-		}
-	}
-
-	// Keyboard Navigation
-	document.addEventListener('keydown', (e) => {
-		// Find visible dialog
-		const openDialog = document.querySelector('dialog[open]');
-		if (!openDialog) return;
-
-		const id = openDialog.id;
-
-		switch (e.key.toLowerCase()) {
-			case 'arrowright':
-			case 'd':
-			case 'l':
-			case 's': // Down / Next
-			case 'k': // Up / Next (Vim style: j is down, k is up - usually j=next in readers, let's stick to geometric or convention.
-			// Vim: j = down, k = up.
-			// In a horizontal carousel:
-			// Right = Forward/Next.
-			// Left = Back/Prev.
-			// Mapping vertical to horizontal is ambiguous but usually: Down(j) -> Next, Up(k) -> Prev or vice versa.
-			// Let's support standard "Gamer" W (up) / S (down) and Vim J (down) / K (up).
-			// Convention: "Next" is usually "Down" in a feed or "Right" in a gallery.
-			// Let's map Down/Right to Next, Up/Left to Prev.
-			case 'j': // Down -> Next
-				navigateGallery(id, 1);
-				break;
-			case 'arrowleft':
-			case 'a':
-			case 'h':
-			case 'w': // Up -> Prev
-			case 'k': // Up -> Prev
-				navigateGallery(id, -1);
-				break;
-			// ESC is handled natively by <dialog> but we need to cleanup URL
-			case 'escape':
-				// The dialog close event will handle cleanup usually, but let's ensure
-				break;
-		}
-	});
-
-	// Handle History Back
-	window.addEventListener('popstate', (event) => {
-		const openDialog = document.querySelector('dialog[open]');
-		if (openDialog) {
-			// If we hit back, close the dialog WITHOUT calling history.back() again
-			openDialog.close();
+			dialog.close();
 			document.documentElement.style.overflow = '';
-		}
-	});
+		};
 
-	// Listen for dialog close event (native ESC or method call)
-	document.addEventListener('astro:page-load', () => {
-		const dialogs = document.querySelectorAll('dialog.lightbox-modal');
-		dialogs.forEach((dialog) => {
-			dialog.addEventListener('close', () => {
-				document.documentElement.style.overflow = '';
-				// If the hash is still there (e.g. ESC pressed), remove it
-				if (window.location.hash === `#gallery-${dialog.id}`) {
-					history.replaceState(null, '', window.location.pathname + window.location.search);
+		window.navigateGallery = (id, direction) => {
+			const track = document.getElementById(`${id}-track`);
+			if (!track || track.children.length === 0) return;
+
+			// Calculate item width
+			const itemWidth = track.scrollWidth / track.children.length;
+			const currentIndex = Math.round(track.scrollLeft / itemWidth);
+
+			let nextIndex = currentIndex + direction;
+			if (nextIndex < 0) nextIndex = track.children.length - 1;
+			if (nextIndex >= track.children.length) nextIndex = 0;
+
+			if (track.children[nextIndex]) {
+				track.children[nextIndex].scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+			}
+		};
+
+		// Mouse Wheel Navigation
+		let isWheeling = false;
+		document.addEventListener(
+			'wheel',
+			(e) => {
+				const openDialog = document.querySelector('dialog[open]');
+				if (!openDialog) return;
+
+				const id = openDialog.id;
+
+				// CASE 1: Standard vertical mouse wheel (deltaY dominant)
+				if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+					e.preventDefault();
+					if (isWheeling || Math.abs(e.deltaY) < 20) return;
+					isWheeling = true;
+					navigateGallery(id, e.deltaY > 0 ? 1 : -1);
+					setTimeout(() => {
+						isWheeling = false;
+					}, 350);
+					return;
 				}
+
+				// CASE 2: Power user holding Shift + mouse wheel
+				if (e.shiftKey) {
+					e.preventDefault();
+					if (isWheeling || Math.abs(e.deltaX) < 20) return;
+					isWheeling = true;
+					navigateGallery(id, e.deltaX > 0 ? 1 : -1);
+					setTimeout(() => {
+						isWheeling = false;
+					}, 350);
+					return;
+				}
+
+				// CASE 3: Trackpad user horizontal swipe (deltaX dominant, no shiftKey)
+				// Do not preventDefault. Let native fluid inertia + CSS scroll snap work.
+			},
+			{ passive: false }
+		);
+
+		// Keyboard Navigation
+		document.addEventListener('keydown', (e) => {
+			// Find visible dialog
+			const openDialog = document.querySelector('dialog[open]');
+			if (!openDialog) return;
+
+			const id = openDialog.id;
+
+			switch (e.key.toLowerCase()) {
+				case 'arrowright':
+				case 'd':
+				case 'l':
+				case 's': // Down / Next
+				case 'j': // Down -> Next
+					navigateGallery(id, 1);
+					break;
+				case 'arrowleft':
+				case 'a':
+				case 'h':
+				case 'w': // Up -> Prev
+				case 'k': // Up -> Prev
+					navigateGallery(id, -1);
+					break;
+				// ESC is handled natively by <dialog> but we need to cleanup URL
+				case 'escape':
+					// The dialog close event will handle cleanup usually, but let's ensure
+					break;
+			}
+		});
+
+		// Listen for dialog close event (native ESC or method call)
+		document.addEventListener('astro:page-load', () => {
+			const dialogs = document.querySelectorAll('dialog.lightbox-modal');
+			dialogs.forEach((dialog) => {
+				dialog.addEventListener('close', () => {
+					document.documentElement.style.overflow = '';
+				});
 			});
 		});
-	});
+	}
 </script>
