@@ -1,3 +1,8 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Markdown column alignment: @tailwindcss/typography sets text-align on every
+   cell, which would override the align attribute from `:---:` and `---:`. */
+.prose th[align='center'], .prose td[align='center'] { text-align: center; }
+.prose th[align='right'], .prose td[align='right'] { text-align: right; }
